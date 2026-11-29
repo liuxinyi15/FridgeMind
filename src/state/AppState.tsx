@@ -55,7 +55,7 @@ interface AppActions {
   setResearchScenario: (scenario: string) => void;
   startUsabilitySession: () => void;
   startParticipantStudy: (participantId: string) => void;
-  startRound2Retest: (participantId: string, researcherNote?: string) => void;
+  startRound2Retest: (participantId: string, researcherNote?: string, participantEntryPath?: string) => void;
   launchUsabilityTask: (taskId: UsabilityTaskId, askPostTaskQuestions: boolean) => void;
   logUsabilityEvent: (type: UsabilityEventType, metadata?: Record<string, string | number | boolean>, path?: string) => void;
   completeUsabilityTask: () => void;
@@ -490,7 +490,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         usabilitySessions: [...current.usabilitySessions, session],
       };
     }),
-    startRound2Retest: (participantId, researcherNote) => setData((current) => {
+    startRound2Retest: (participantId, researcherNote, participantEntryPath) => setData((current) => {
       const safeParticipantId = sanitiseParticipantId(participantId);
       if (!safeParticipantId) return current;
       const sessionId = id('round2-session');
@@ -505,6 +505,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         appVersion: '0.1.1-round2',
         participantId: safeParticipantId,
         researcherNote: researcherNote?.trim() || undefined,
+        participantEntryPath,
         startedAt: new Date().toISOString(),
         taskRuns: [], events: [], responses: [], observations: [],
       });

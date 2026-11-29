@@ -17,7 +17,13 @@ Example participant links (replace the origin and repository prefix with the dep
 - `https://<deployment>/test?participant=P02`
 - `https://<deployment>/test?participant=P03`
 
+Round‑2 links keep the same participant-friendly entry point and add an explicit round flag:
+
+- `https://<deployment>/test?participant=P06&round=2`
+- `https://<deployment>/test?participant=P07&round=2`
+
 For GitHub project Pages the route will normally include the repository name, for example `https://<owner>.github.io/<repository>/test?participant=P01`.
+The verified Round‑2 format is `https://<owner>.github.io/<repository>/test?participant=P06&round=2`. The participant ID is populated from the URL, and the participant enters the Round‑2 task flow without opening Settings.
 
 ## Deploying to GitHub Pages
 
@@ -27,9 +33,9 @@ The workflow at `.github/workflows/deploy-pages.yml` builds and deploys the app 
 2. In **Settings → Pages**, choose **GitHub Actions** as the source.
 3. Run **Deploy FridgeMind to GitHub Pages**, or push to `main`.
 4. Open the deployment URL reported by the workflow.
-5. Verify `/test?participant=TEST` and refresh it once before recruiting participants.
+5. Verify both `/test?participant=TEST` and `/test?participant=TEST-R2&round=2`, then refresh each URL once before recruiting participants.
 
-The build copies `index.html` to `404.html`. GitHub Pages serves that fallback for direct and refreshed SPA routes, while React Router keeps clean routes such as `/test`, `/recipes/:id`, and `/settings/research/usability`. The app’s Vite base and router basename both support the repository subpath.
+The build copies `index.html` to `404.html`. GitHub Pages serves that fallback for direct and refreshed SPA routes, including `/test?participant=P06&round=2`, while React Router keeps clean routes such as `/test`, `/recipes/:id`, and `/settings/research/usability`. The app’s Vite base and router basename both support the repository subpath.
 
 ## During the session
 
@@ -49,6 +55,8 @@ The participant should:
 3. send `FridgeMind_<participant ID>_results.json` to the researcher.
 
 The researcher should verify that the file uses the `fridgemind-usability-v1` format, contains the expected anonymous participant ID and seven task runs, then store it under that anonymous ID. FridgeMind does not delete the browser copy after download, so **Download again** remains available.
+
+For Round 2, the participant chooses **Export study data**. The file is named `FridgeMind_Round2_<participant ID>.json` and identifies the study as `FridgeMind Round 2 Retest`, version `round-2`. Round‑1 and Round‑2 sessions and export formats remain separate in local storage.
 
 ## Troubleshooting
 

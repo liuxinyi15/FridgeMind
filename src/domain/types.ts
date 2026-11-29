@@ -243,6 +243,7 @@ export interface UsabilitySession {
   appVersion?: string;
   participantId?: string;
   researcherNote?: string;
+  participantEntryPath?: string;
   startedAt: string;
   completedAt?: string;
   resultsDownloadedAt?: string;

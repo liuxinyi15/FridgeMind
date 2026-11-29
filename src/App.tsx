@@ -16,6 +16,7 @@ import { ResearchModePage } from './pages/ResearchModePage';
 import { UsabilityTestPage } from './pages/UsabilityTestPage';
 import { ParticipantStudyPage } from './pages/ParticipantStudyPage';
 import { RetestStudyPage } from './pages/RetestStudyPage';
+import { Round2ParticipantStudyPage } from './pages/Round2ParticipantStudyPage';
 import { isParticipantStudy } from './domain/usability';
 import { ImportFlowErrorBoundary } from './components/ImportFlowErrorBoundary';
 
@@ -23,7 +24,10 @@ export function App() {
   const { data } = useAppState();
   const location = useLocation();
   const participantStudy = isParticipantStudy(data);
-  if (location.pathname === '/test') return <Routes><Route path="test" element={<ParticipantStudyPage />} /></Routes>;
+  if (location.pathname === '/test') {
+    const roundTwo = new URLSearchParams(location.search).get('round') === '2';
+    return <Routes><Route path="test" element={roundTwo ? <Round2ParticipantStudyPage /> : <ParticipantStudyPage />} /></Routes>;
+  }
   if (!data.profile.onboardingComplete) return <Routes><Route path="*" element={<OnboardingPage />} /></Routes>;
   return (
     <Routes>

@@ -41,7 +41,11 @@ export function downloadUsabilityResults(payload: unknown, filename: string) {
 }
 
 export function participantSessionFromData(data: AppData) {
-  return data.usabilitySessions.find((session) => session.id === data.participantStudySessionId);
+  return data.usabilitySessions.find((session) => session.id === data.participantStudySessionId && session.studyVersion !== 'round-2');
+}
+
+export function round2ParticipantSessionFromData(data: AppData) {
+  return data.usabilitySessions.find((session) => session.id === data.participantStudySessionId && session.studyVersion === 'round-2');
 }
 
 export function createRound2ParticipantExport(data: AppData, session: UsabilitySession) {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSeedData } from '../data/seed';
-import { createRound2CombinedSummary, createRound2ParticipantExport, createUsabilityExportPayload, participantResultsFilename, round2ResultsFilename, sanitiseParticipantId } from './usabilityExport';
+import { createRound2CombinedSummary, createRound2ParticipantExport, createUsabilityExportPayload, participantResultsFilename, participantSessionFromData, round2ParticipantSessionFromData, round2ResultsFilename, sanitiseParticipantId } from './usabilityExport';
 
 describe('participant usability export', () => {
   it('sanitises anonymous IDs and creates the requested filename', () => {
@@ -43,5 +43,18 @@ describe('participant usability export', () => {
     expect(participant).toMatchObject({ study: 'FridgeMind Round 2 Retest', participantId: 'R2-P01', tasks: [{ scenarioId: 'task-2', automaticSuccess: true, participantDeclaredCompletion: true, elapsedTimeSuccess: 45, ratings: { ease: 5, confidence: 4 } }] });
     expect(createRound2CombinedSummary(data).participants).toHaveLength(1);
     expect(round2ResultsFilename('R2-P01')).toBe('FridgeMind_Round2_R2-P01.json');
+  });
+
+  it('keeps Round-1 and Round-2 participant session lookup separate', () => {
+    const data = createSeedData();
+    const roundOne = { id: 'round1', mode: 'participant' as const, participantId: 'P01', startedAt: '2026-11-29T09:00:00Z', taskRuns: [], events: [], responses: [], observations: [] };
+    const roundTwo = { id: 'round2', mode: 'participant' as const, studyVersion: 'round-2' as const, participantId: 'P06', participantEntryPath: '/test?participant=P06&round=2', startedAt: '2026-11-29T10:00:00Z', taskRuns: [], events: [], responses: [], observations: [] };
+    data.usabilitySessions = [roundOne, roundTwo];
+    data.participantStudySessionId = 'round1';
+    expect(participantSessionFromData(data)?.participantId).toBe('P01');
+    expect(round2ParticipantSessionFromData(data)).toBeUndefined();
+    data.participantStudySessionId = 'round2';
+    expect(participantSessionFromData(data)).toBeUndefined();
+    expect(round2ParticipantSessionFromData(data)).toMatchObject({ participantId: 'P06', participantEntryPath: '/test?participant=P06&round=2' });
   });
 });

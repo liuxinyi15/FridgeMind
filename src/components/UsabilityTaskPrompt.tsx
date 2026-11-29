@@ -17,7 +17,7 @@ export function UsabilityTaskPrompt() {
 
   if (session.mode === 'participant') {
     if (run.status !== 'running') return null;
-    const studyHome = session.studyVersion === 'round-2' ? '/settings/research/retest' : '/test';
+    const studyHome = session.participantEntryPath ?? (session.studyVersion === 'round-2' ? '/settings/research/retest' : '/test');
     const finish = () => { actions.completeUsabilityTask(); navigate(studyHome); };
     const abandon = () => { actions.abandonUsabilityTask(); navigate(studyHome); };
     return <aside className="participant-task-controls" aria-label="Study task controls" data-usability-control>
