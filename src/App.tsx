@@ -15,6 +15,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { ResearchModePage } from './pages/ResearchModePage';
 import { UsabilityTestPage } from './pages/UsabilityTestPage';
 import { ParticipantStudyPage } from './pages/ParticipantStudyPage';
+import { RetestStudyPage } from './pages/RetestStudyPage';
 import { isParticipantStudy } from './domain/usability';
 import { ImportFlowErrorBoundary } from './components/ImportFlowErrorBoundary';
 
@@ -39,6 +40,7 @@ export function App() {
         <Route path="settings" element={<SettingsPage />} />
         <Route path="settings/research" element={participantStudy ? <Navigate to="/" replace /> : <ResearchModePage />} />
         <Route path="settings/research/usability" element={participantStudy ? <Navigate to="/" replace /> : <UsabilityTestPage />} />
+        <Route path="settings/research/retest" element={<RetestStudyPage />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>

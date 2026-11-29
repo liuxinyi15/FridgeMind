@@ -20,6 +20,20 @@ describe('V0.4.1 Quick Add', () => {
   it('deduplicates equivalent entries without rejecting the batch', () => {
     expect(parseQuickAddText('spinach, spinach, pasta')).toHaveLength(2);
   });
+
+  it('keeps four named foods separate and parses trailing pack amounts', () => {
+    expect(parseQuickAddText('chicken 500g, pasta 1 pack, spinach 200g, mushrooms 250g')).toMatchObject([
+      { name: 'Chicken', quantity: 500, unit: 'g' },
+      { name: 'Pasta', quantity: 1, unit: 'item' },
+      { name: 'Spinach', quantity: 200, unit: 'g' },
+      { name: 'Mushrooms', quantity: 250, unit: 'g' },
+    ]);
+  });
+
+  it('splits safe food conjunctions without splitting an uncertain compound name', () => {
+    expect(parseQuickAddText('chicken 500g and pasta 1 pack').map((item) => item.name)).toEqual(['Chicken', 'Pasta']);
+    expect(parseQuickAddText('macaroni and cheese')).toHaveLength(1);
+  });
 });
 
 describe('V0.4.1 OCR parser handoff', () => {

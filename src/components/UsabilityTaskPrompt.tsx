@@ -17,8 +17,9 @@ export function UsabilityTaskPrompt() {
 
   if (session.mode === 'participant') {
     if (run.status !== 'running') return null;
-    const finish = () => { actions.completeUsabilityTask(); navigate('/test'); };
-    const abandon = () => { actions.abandonUsabilityTask(); navigate('/test'); };
+    const studyHome = session.studyVersion === 'round-2' ? '/settings/research/retest' : '/test';
+    const finish = () => { actions.completeUsabilityTask(); navigate(studyHome); };
+    const abandon = () => { actions.abandonUsabilityTask(); navigate(studyHome); };
     return <aside className="participant-task-controls" aria-label="Study task controls" data-usability-control>
       <span>Task {task.id.replace('task-', '')} of 7</span>
       <div><button onClick={abandon}>I can’t complete this task</button><button className="participant-finish-button" onClick={finish}>I’m finished</button></div>

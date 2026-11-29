@@ -157,17 +157,30 @@ function normaliseMeasuredAmount(amount: number, rawUnit: string): Pick<ParsedFo
 export function parseQuickAddText(text: string): ParsedFoodText[] {
   const parsed: ParsedFoodText[] = [];
   const seen = new Set<string>();
-  for (const raw of text.split(/[,;\n]+/)) {
+  const safeAndFood = /\b(chicken|pasta|spinach|mushrooms?|onions?|tomatoes?|eggs?|rice|potatoes?|bread|milk|cream|carrots?|lentils?|beans?|chickpeas?)\b/i;
+  const segments = text.split(/[,;\n]+/).flatMap((segment) => {
+    const parts = segment.split(/\s+and\s+/i).map((part) => part.trim()).filter(Boolean);
+    if (parts.length < 2) return [segment];
+    const independentlyIdentifiable = parts.every((part) => /\d/.test(part) || safeAndFood.test(part));
+    return independentlyIdentifiable ? parts : [segment];
+  });
+  for (const raw of segments) {
     let value = raw.trim().replace(/\s+/g, ' ');
     if (!value) continue;
     let quantity: number | null = null;
     let quantityMode: QuantityMode = 'unknown';
     let unit: Unit = 'item';
     const measured = value.match(/^(.*?)(\d+(?:[.,]\d+)?)\s*(kg|g|grams?|l|litres?|ml)\b\s*$/i);
+    const packed = value.match(/^(.*?)(\d+(?:[.,]\d+)?)\s*(?:x\s*)?(packs?|packets?|items?|pieces?|cans?|tins?)\b\s*$/i);
     const counted = value.match(/^(\d+)\s+(?:x\s*)?(.+)$/i);
     if (measured?.[1].trim()) {
       value = measured[1].trim();
       ({ quantity, quantityMode, unit } = normaliseMeasuredAmount(Number(measured[2].replace(',', '.')), measured[3]));
+    } else if (packed?.[1].trim()) {
+      value = packed[1].trim();
+      quantity = Number(packed[2].replace(',', '.'));
+      quantityMode = 'exact';
+      unit = 'item';
     } else if (counted) {
       value = counted[2].trim();
       quantity = Number(counted[1]);

@@ -50,6 +50,7 @@ test('researcher can run, measure and export local usability tasks', async ({ pa
   await launchFour.scrollIntoViewIfNeeded();
   await launchFour.click({ force: true });
   await page.getByRole('link', { name: 'Mushroom Pasta' }).first().click();
+  await page.getByRole('button', { name: 'Start cooking' }).click();
   await expect(page.getByText('Task complete')).toBeVisible();
 
   await page.goto('/settings/research/usability');
@@ -58,7 +59,7 @@ test('researcher can run, measure and export local usability tasks', async ({ pa
   await launchSeven.scrollIntoViewIfNeeded();
   await launchSeven.click({ force: true });
   await expect(page.getByText('Stored yesterday')).toBeVisible();
-  await page.getByRole('button', { name: 'Eat 1 portion' }).click();
+  await page.getByRole('button', { name: 'Use 1 portion' }).click();
   await expect(page.getByText('Task complete')).toBeVisible();
 
   await page.goto('/settings/research/usability');
@@ -89,6 +90,7 @@ test('task fixtures 2, 4, 5 and 6 reach their distinct success conditions', asyn
 
   await launchTask(page, 'No-shopping decision');
   await page.getByRole('link', { name: 'Mushroom Pasta' }).first().click();
+  await page.getByRole('button', { name: 'Start cooking' }).click();
   await expect(page.getByText('Task complete')).toBeVisible();
 
   await launchTask(page, 'Food attention');
@@ -98,9 +100,9 @@ test('task fixtures 2, 4, 5 and 6 reach their distinct success conditions', asyn
 
   await launchTask(page, 'Cooking loop');
   await page.getByRole('button', { name: 'Start cooking' }).click();
-  await page.getByRole('button', { name: 'Finish cooking' }).click();
-  await page.getByRole('button', { name: 'Yes, update my fridge' }).click();
-  await page.getByRole('button', { name: 'Save 1 for later' }).click();
+  await page.getByRole('button', { name: 'Review and finish cooking' }).click();
+  await page.getByRole('button', { name: 'Continue to leftovers' }).click();
+  await page.getByRole('button', { name: 'Finish cooking & update fridge' }).click();
   await expect(page.getByText('Task complete')).toBeVisible();
 
   await page.goto('/settings/research/usability');
@@ -152,10 +154,11 @@ test('Task 4 automatic evidence requires a genuinely READY recipe', async ({ pag
 
   await launchTask(page, 'No-shopping decision');
   await page.getByRole('link', { name: 'Mushroom Pasta' }).first().click();
+  await page.getByRole('button', { name: 'Start cooking' }).click();
   await expect(page.getByText('Task complete')).toBeVisible();
   const ready = await latestRun(page);
   expect(ready.run.automaticSuccessAt).toBeTruthy();
-  expect(ready.events.at(-2)).toMatchObject({ type: 'recipe_opened', metadata: { recipeId: 'recipe-mushroom-pasta', availability: 'READY' } });
+  expect(ready.events.find((event: { type: string }) => event.type === 'cooking_started')).toMatchObject({ metadata: { recipeId: 'recipe-mushroom-pasta', availability: 'READY', noShoppingContext: true } });
 });
 
 test('Task 5 evidence requires an attention recipe or direct attention handling', async ({ page }) => {
@@ -179,10 +182,10 @@ test('Task 5 evidence requires an attention recipe or direct attention handling'
   expect(relevant.events.at(-2)).toMatchObject({ type: 'recipe_opened', metadata: { recipeId: 'recipe-spinach-pasta', usesAttentionFood: true } });
 
   await launchTask(page, 'Food attention');
-  await page.getByRole('article', { name: 'Make a plan for your spinach' }).getByRole('button', { name: 'I used it' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'I used it' }).click();
+  await page.getByRole('article', { name: 'Make a plan for your spinach' }).getByRole('button', { name: 'Update food' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Used' }).click();
   await expect(page.getByText('Task complete')).toBeVisible();
   const handled = await latestRun(page);
   expect(handled.run.automaticSuccessAt).toBeTruthy();
-  expect(handled.events.at(-2)).toMatchObject({ type: 'food_attention_handled', metadata: { outcome: 'used' } });
+  expect(handled.events.find((event: { type: string }) => event.type === 'food_attention_handled')).toMatchObject({ metadata: { outcome: 'used' } });
 });

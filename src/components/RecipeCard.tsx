@@ -4,12 +4,14 @@ import { StatusChip } from './StatusChip';
 import { Icon } from './Icon';
 import { RecipeArtwork } from './RecipeArtwork';
 import { useAppState } from '../state/AppState';
+import { isNoShoppingContext } from '../domain/usability';
 
 export function RecipeCard({ recommendation, featured = false }: { recommendation: RecommendationScore; featured?: boolean }) {
   const { data, actions } = useAppState();
   const { recipe } = recommendation;
+  const noShoppingContext = isNoShoppingContext(data);
   const gapLabel = recommendation.availability === 'READY'
-    ? 'No shopping needed'
+    ? noShoppingContext ? 'Ready now · No shopping needed' : 'No shopping needed'
     : recommendation.availability === 'READY_WITH_UNCERTAINTY'
       ? `Check ${recommendation.uncertainIngredientCount} ${recommendation.uncertainIngredientCount === 1 ? 'item' : 'items'}`
       : `Missing ${recommendation.missingIngredientCount} ${recommendation.missingIngredientCount === 1 ? 'ingredient' : 'ingredients'}`;

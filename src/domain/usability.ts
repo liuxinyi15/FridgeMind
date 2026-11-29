@@ -18,6 +18,27 @@ export interface UsabilityTaskDefinition {
   studyAsset?: UsabilityStudyAsset;
 }
 
+export interface ResearchSuccessCriterion {
+  taskId: UsabilityTaskId;
+  scenarioObjective: string;
+  requiredState: string;
+  supportingEvents: UsabilityEventType[];
+}
+
+/**
+ * Round-2 objective success definitions. Supporting events describe useful
+ * behaviour, but never prove success on their own.
+ */
+export const round2SuccessCriteria: ResearchSuccessCriterion[] = [
+  { taskId: 'task-1', scenarioObjective: 'Find a sensible starting point that creates useful personal state.', requiredState: 'At least one meaningful food, recipe, or explored recipe state exists.', supportingEvents: ['quick_add_opened', 'ocr_started', 'page_visited'] },
+  { taskId: 'task-2', scenarioObjective: 'Add spinach, mushrooms, chicken and pasta after shopping.', requiredState: 'All four target foods exist as four individually identified fridge foods after explicit save.', supportingEvents: ['quick_add_parsed', 'quick_add_item_edited', 'ocr_completed'] },
+  { taskId: 'task-3', scenarioObjective: 'Import, review or correct, and save the supplied image recipe.', requiredState: 'A personal recipe created from OCR exists in the saved recipe state.', supportingEvents: ['ocr_started', 'ocr_completed', 'ocr_parse_reviewed', 'recipe_correction_opened'] },
+  { taskId: 'task-4', scenarioObjective: 'Choose and proceed with a meal that needs no shopping.', requiredState: 'Cooking starts for a recipe whose evaluated availability is READY in the no-shopping context.', supportingEvents: ['recipe_opened', 'missing_items_warning_shown', 'missing_items_recipe_selected'] },
+  { taskId: 'task-5', scenarioObjective: 'Respond appropriately to food that needs attention.', requiredState: 'The attention food is used, stored, corrected, planned for later, or used by the selected rescue recipe.', supportingEvents: ['more_opened', 'recipe_opened'] },
+  { taskId: 'task-6', scenarioObjective: 'Complete cooking, update inventory, and record any chosen leftover.', requiredState: 'The cooking-completed event confirms inventory update and the final leftover choice.', supportingEvents: ['cooking_started', 'serving_edited', 'recipe_correction_opened', 'leftover_saved'] },
+  { taskId: 'task-7', scenarioObjective: 'Recognise and use the saved leftover or updated next-day state.', requiredState: 'The seeded leftover object is selected from the next-day state.', supportingEvents: ['page_visited', 'recipe_opened'] },
+];
+
 export const usabilityTasks: UsabilityTaskDefinition[] = [
   {
     id: 'task-1',
@@ -115,13 +136,20 @@ export const interviewPrompts = [
 
 export function taskCompletesFromEvent(taskId: UsabilityTaskId, type: UsabilityEventType, _metadata?: UsabilityEvent['metadata']) {
   if (taskId === 'task-1') return type === 'quick_add_parsed' || type === 'ocr_parse_reviewed' || type === 'recipe_opened';
-  if (taskId === 'task-2') return type === 'food_batch_added' && _metadata?.source === 'quick' && typeof _metadata.count === 'number' && _metadata.count > 0;
+  if (taskId === 'task-2') return type === 'food_batch_added' && _metadata?.source === 'quick' && _metadata?.targetFoodsComplete === true && _metadata?.count === 4;
   if (taskId === 'task-3') return type === 'personal_recipe_saved' && _metadata?.source === 'ocr';
-  if (taskId === 'task-4') return type === 'recipe_opened' && _metadata?.availability === 'READY';
-  if (taskId === 'task-5') return (type === 'recipe_opened' && _metadata?.usesAttentionFood === true) || type === 'food_attention_handled';
-  if (taskId === 'task-6') return type === 'cooking_completed';
-  if (taskId === 'task-7') return type === 'leftover_selected';
+  if (taskId === 'task-4') return type === 'cooking_started' && _metadata?.availability === 'READY' && _metadata?.noShoppingContext === true;
+  if (taskId === 'task-5') return (type === 'recipe_opened' && _metadata?.usesAttentionFood === true) || type === 'food_attention_action';
+  if (taskId === 'task-6') return type === 'cooking_completed' && _metadata?.inventoryUpdated === true && _metadata?.leftoverChoiceRecorded === true;
+  if (taskId === 'task-7') return type === 'leftover_selected' && _metadata?.kind === 'leftover';
   return false;
+}
+
+export function isNoShoppingContext(data: Pick<AppData, 'currentUsabilitySessionId' | 'usabilitySessions'>) {
+  const session = activeUsabilitySession(data);
+  if (session?.currentTaskId !== 'task-4') return false;
+  const run = [...session.taskRuns].reverse().find((entry) => entry.taskId === 'task-4');
+  return run?.status === 'running';
 }
 
 export function activeUsabilitySession(data: Pick<AppData, 'currentUsabilitySessionId' | 'usabilitySessions'>) {
@@ -155,7 +183,7 @@ export function calculateTaskMetrics(run: UsabilityTaskRun, events: UsabilityEve
     const eventTime = new Date(event.at).getTime();
     return event.taskId === run.taskId && eventTime >= new Date(run.startedAt).getTime() && (!endedAt || eventTime <= new Date(endedAt).getTime());
   });
-  const interactionTypes: UsabilityEventType[] = ['primary_cta_clicked', 'secondary_cta_clicked', 'back_navigation', 'more_opened', 'recommendation_explanation_opened', 'explanatory_disclosure_opened', 'recipe_opened', 'meal_context_changed', 'uncertainty_resolved', 'food_corrected', 'food_attention_handled', 'shopping_item_added', 'duplicate_shopping_attempt', 'shopping_item_reconciled', 'duplicate_fridge_attempt', 'cooking_started', 'recipe_correction_opened', 'cooking_completed', 'leftover_saved', 'leftover_selected', 'dead_end_marked', 'ocr_started', 'ocr_completed', 'ocr_returned_empty', 'ocr_text_corrected', 'ocr_parse_reviewed', 'ocr_fallback_used', 'quick_add_opened', 'quick_add_parsed', 'quick_add_item_edited', 'receipt_ocr_used', 'package_ocr_used'];
+  const interactionTypes: UsabilityEventType[] = ['primary_cta_clicked', 'secondary_cta_clicked', 'back_navigation', 'more_opened', 'recommendation_explanation_opened', 'explanatory_disclosure_opened', 'recipe_opened', 'ready_recipe_selected', 'missing_items_recipe_selected', 'missing_items_warning_shown', 'missing_items_warning_overridden', 'meal_context_changed', 'uncertainty_resolved', 'food_corrected', 'food_attention_handled', 'food_attention_action', 'shopping_item_added', 'duplicate_shopping_attempt', 'shopping_item_reconciled', 'duplicate_fridge_attempt', 'cooking_started', 'serving_edited', 'recipe_correction_opened', 'cooking_completed', 'inventory_updated', 'leftover_saved', 'leftover_selected', 'dead_end_marked', 'ocr_started', 'ocr_completed', 'ocr_failed', 'ocr_retry', 'ocr_returned_empty', 'ocr_text_corrected', 'ocr_parse_reviewed', 'ocr_fallback_used', 'fallback_selected', 'quick_add_opened', 'quick_add_parsed', 'quick_add_item_edited', 'receipt_ocr_used', 'package_ocr_used'];
   return {
     completion: run.status === 'completed',
     interactions: taskEvents.filter((event) => interactionTypes.includes(event.type)).length,

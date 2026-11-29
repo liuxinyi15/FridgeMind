@@ -6,6 +6,7 @@ import { useAppState } from '../state/AppState';
 import { StatusChip } from '../components/StatusChip';
 import { Icon } from '../components/Icon';
 import { RecipeArtwork } from '../components/RecipeArtwork';
+import { isNoShoppingContext } from '../domain/usability';
 
 const groupMeta: Record<MatchStatus, { title: string; tone: 'good' | 'warn' | 'danger' | 'neutral'; description: string }> = {
   available: { title: 'In your fridge', tone: 'good', description: 'Ready to use' },
@@ -22,13 +23,15 @@ export function RecipeDetailPage() {
   const [servings, setServings] = useState<number>(data.profile.routine.typicalServings);
   const [added, setAdded] = useState(false);
   const [checking, setChecking] = useState<IngredientMatch | null>(null);
+  const [showMissingWarning, setShowMissingWarning] = useState(false);
   if (!recipe) return <Navigate to="/recipes" replace />;
   const matches = matchRecipe(recipe, servings, data.inventory, data.substitutions);
   const availability = recipeAvailability(matches, recipe.minutes);
   const missing = matches.filter((match) => match.status === 'missing' || match.status === 'partial').length;
   const uncertain = matches.filter((match) => match.status === 'uncertain');
+  const noShoppingContext = isNoShoppingContext(data);
   const addShopping = () => { actions.addRecipeGapsToShopping(recipe, servings); setAdded(true); };
-  const start = () => {
+  const beginCooking = () => {
     if (uncertain.length) {
       setChecking(uncertain[0]);
       actions.logUsabilityEvent('uncertainty_prompt_shown', { ingredient: uncertain[0].ingredient.canonicalName });
@@ -36,6 +39,14 @@ export function RecipeDetailPage() {
     }
     actions.startCooking(recipe, servings);
     navigate(`/recipes/${recipe.id}/cook?servings=${servings}`);
+  };
+  const start = () => {
+    if (noShoppingContext && missing > 0) {
+      setShowMissingWarning(true);
+      actions.logUsabilityEvent('missing_items_warning_shown', { recipeId: recipe.id, missingCount: missing });
+      return;
+    }
+    beginCooking();
   };
   const resolve = (answer: 'enough' | 'not_enough' | 'none') => {
     if (!checking?.inventoryItem) return;
@@ -50,11 +61,12 @@ export function RecipeDetailPage() {
       <div className="detail-image"><RecipeArtwork recipe={recipe} alt={`${recipe.name} recipe artwork`} eager /></div>
       <div className="detail-identity"><span className="overline">{recipe.ownership === 'personal' ? 'Your recipe' : recipe.tags[0] ?? 'Recipe idea'}</span><h1>{recipe.name}</h1><div className="recipe-facts"><span><Icon name="clock" size={17} /> {recipe.minutes > 0 ? `${recipe.minutes} min` : 'Time not added'}</span><span><Icon name="servings" size={17} /> {servings} {servings === 1 ? 'portion' : 'portions'}</span><StatusChip tone={availability === 'READY' ? 'good' : 'neutral'}>{availabilityLabel}</StatusChip></div><div className="button-row recipe-library-actions"><button className="button secondary compact" onClick={() => actions.toggleSavedRecipe(recipe.id)}>{isSaved ? 'Unsave' : 'Save recipe'}</button>{recipe.ownership === 'personal' && <><Link className="button secondary compact" to={`/recipes/import?edit=${recipe.id}`}>Edit</Link><button className="button ghost compact" onClick={() => { if (window.confirm('Delete this personal recipe?')) { actions.deleteRecipe(recipe.id); navigate('/recipes'); } }}>Delete</button></>}</div></div>
     </section>
-    <section className="portion-strip" aria-labelledby="serving-title"><div><h2 id="serving-title">Portions</h2><p>{servings === 2 ? 'Cooking alone? That can be 1 now + 1 for later.' : 'Amounts update as you change this.'}</p></div><div className="stepper"><button aria-label="Decrease portions" onClick={() => setServings(Math.max(1, servings - 1))} disabled={servings === 1}><Icon name="minus" size={18} /></button><output aria-live="polite">{servings}</output><button aria-label="Increase portions" onClick={() => setServings(Math.min(4, servings + 1))} disabled={servings === 4}><Icon name="plus" size={18} /></button></div></section>
+    <section className="portion-strip" aria-labelledby="serving-title"><div><h2 id="serving-title">Portions</h2><p>{servings === 2 ? 'Cooking alone? That can be 1 now + 1 for later.' : 'Amounts update as you change this.'}</p></div><div className="stepper"><button aria-label="Decrease portions" onClick={() => { setServings(Math.max(1, servings - 1)); actions.logUsabilityEvent('serving_edited', { direction: 'decrease' }); }} disabled={servings === 1}><Icon name="minus" size={18} /></button><output aria-live="polite">{servings}</output><button aria-label="Increase portions" onClick={() => { setServings(Math.min(4, servings + 1)); actions.logUsabilityEvent('serving_edited', { direction: 'increase' }); }} disabled={servings === 4}><Icon name="plus" size={18} /></button></div></section>
     <section aria-labelledby="match-title"><div className="section-heading"><div><h2 id="match-title">Ingredients</h2><p>{availabilityLabel}</p></div></div><div className="match-groups">{(['available', 'partial', 'uncertain', 'missing'] as MatchStatus[]).map((status) => { const items = matches.filter((match) => match.status === status); if (!items.length) return null; return <MatchGroup key={status} recipeId={recipe.id} status={status} items={items} />; })}</div></section>
     {added && <p className="inline-feedback" role="status">Only confirmed gaps were added for {servings} {servings === 1 ? 'portion' : 'portions'}. <Link to="/shopping">View list</Link></p>}
     <div className="sticky-actions recipe-sticky"><button className="button secondary" onClick={addShopping} disabled={missing === 0}>{added ? 'List updated' : missing ? 'Add missing items' : 'No shopping gaps'}</button><button className="button primary" onClick={start}>Start cooking</button></div>
     {checking && <div className="sheet-backdrop" role="presentation"><section className="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="stock-check-title"><div className="sheet-handle" /><span className="overline">Quick stock check</span><h2 id="stock-check-title">{checking.ingredient.name} amount is uncertain</h2><p>Do you have enough for this recipe? It needs {checking.ingredient.quantity}{checking.ingredient.unit}.</p><div className="stock-check-actions"><button className="button primary" onClick={() => resolve('enough')}>Yes</button><button className="button secondary" onClick={() => resolve('not_enough')}>Not enough</button><button className="button ghost" onClick={() => resolve('none')}>None left</button></div></section></div>}
+    {showMissingWarning && <div className="sheet-backdrop" role="presentation"><section className="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="missing-warning-title"><div className="sheet-handle" /><span className="overline">Shopping needed</span><h2 id="missing-warning-title">This recipe is missing {missing} {missing === 1 ? 'ingredient' : 'ingredients'}.</h2><p>You said you do not want to shop. You can choose a ready recipe, or continue if your plan changed.</p><div className="completion-actions"><button className="button primary full" onClick={() => navigate('/recipes')}>Choose a ready recipe</button><button className="button secondary full" onClick={() => { setShowMissingWarning(false); actions.logUsabilityEvent('missing_items_warning_overridden', { recipeId: recipe.id, missingCount: missing }); beginCooking(); }}>Continue anyway</button></div></section></div>}
   </div>;
 }
 

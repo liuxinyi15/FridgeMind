@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { canonicalise, deductIngredient, matchRecipe, scaleIngredients } from '../domain/inventory';
+import { canonicalise, deductIngredient, matchRecipe, recipeAvailability, scaleIngredients } from '../domain/inventory';
 import { respondToHabit as applyHabitResponse } from '../domain/habit';
 import type { AppData, FoodItem, ImportSource, MealContextChoice, NotificationPreference, PersonalRecipeSource, QuantityMode, Recipe, RecommendationFeedbackAction, ShoppingItem, Unit, UsabilityEventType, UsabilityTaskId } from '../domain/types';
-import { taskCompletesFromEvent } from '../domain/usability';
+import { isNoShoppingContext, taskCompletesFromEvent } from '../domain/usability';
 import { sanitiseParticipantId } from '../domain/usabilityExport';
 import { loadAppData, resetAppData, saveAppData } from '../data/repositories';
 import { createConsumerData, createSeedData } from '../data/seed';
@@ -55,6 +55,7 @@ interface AppActions {
   setResearchScenario: (scenario: string) => void;
   startUsabilitySession: () => void;
   startParticipantStudy: (participantId: string) => void;
+  startRound2Retest: (participantId: string, researcherNote?: string) => void;
   launchUsabilityTask: (taskId: UsabilityTaskId, askPostTaskQuestions: boolean) => void;
   logUsabilityEvent: (type: UsabilityEventType, metadata?: Record<string, string | number | boolean>, path?: string) => void;
   completeUsabilityTask: () => void;
@@ -64,6 +65,8 @@ interface AppActions {
   endUsabilitySession: () => void;
   markParticipantResultsDownloaded: () => void;
   clearParticipantStudyData: () => void;
+  resetCurrentRetestTask: () => void;
+  resetRound2Retest: () => void;
   enterDemo: () => void;
   leaveDemo: () => void;
   resetDemo: () => void;
@@ -76,6 +79,14 @@ const todayKey = () => {
 };
 const id = (prefix: string) => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 const v02RecipeIds = new Set(['recipe-mushroom-pasta', 'recipe-chicken-stir-fry', 'recipe-spinach-pasta', 'recipe-rice-bowl', 'recipe-vegetable-soup']);
+
+function researchStateSnapshot(current: AppData): NonNullable<AppData['usabilitySessions'][number]['taskRuns'][number]['finalRelevantState']> {
+  return {
+    inventory: current.inventory.map((food) => ({ canonicalName: food.canonicalName, kind: food.kind, amount: food.batches[0]?.physicalStock ?? null, unit: food.batches[0]?.unit ?? 'item', portions: food.portions })),
+    cookingStatus: current.cookingSession?.status,
+    personalRecipeIds: current.recipes.filter((recipe) => recipe.ownership === 'personal').map((recipe) => recipe.id),
+  };
+}
 
 function recordUsabilityEvent(current: AppData, type: UsabilityEventType, metadata?: Record<string, string | number | boolean>, path?: string): AppData {
   const sessionId = current.currentUsabilitySessionId;
@@ -97,6 +108,8 @@ function recordUsabilityEvent(current: AppData, type: UsabilityEventType, metada
       taskRuns: meetsSuccess ? entry.taskRuns.map((taskRun) => taskRun === run ? {
         ...taskRun,
         automaticSuccessAt: at,
+        successReason: `Objective state reached via ${type}`,
+        finalRelevantState: researchStateSnapshot(current),
         ...(completes ? { status: 'completed' as const, completedAt: at } : {}),
       } : taskRun) : entry.taskRuns,
     }),
@@ -309,7 +322,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       return recordUsabilityEvent(updated, 'shopping_item_reconciled', { amountUnknown: amount === null, amountEdited: amount !== null && amount !== shoppingItem.suggestedPurchaseQuantity });
     }),
     removeShopping: (shoppingId) => setData((current) => ({ ...current, shopping: current.shopping.filter((item) => item.id !== shoppingId) })),
-    startCooking: (recipe, servings) => setData((current) => recordUsabilityEvent({ ...current, cookingSession: { id: id('cook'), recipeId: recipe.id, servings, status: 'cooking', startedAt: new Date().toISOString() } }, 'cooking_started', { recipeId: recipe.id, servings })),
+    startCooking: (recipe, servings) => setData((current) => {
+      const availability = recipeAvailability(matchRecipe(recipe, servings, current.inventory, current.substitutions), recipe.minutes);
+      const noShoppingContext = isNoShoppingContext(current);
+      let updated = recordUsabilityEvent({ ...current, cookingSession: { id: id('cook'), recipeId: recipe.id, servings, status: 'cooking', startedAt: new Date().toISOString() } }, 'cooking_started', { recipeId: recipe.id, servings, availability, noShoppingContext });
+      updated = recordUsabilityEvent(updated, availability === 'READY' ? 'ready_recipe_selected' : 'missing_items_recipe_selected', { recipeId: recipe.id, availability, noShoppingContext });
+      return updated;
+    }),
     markCookingReview: () => setData((current) => current.cookingSession ? { ...current, cookingSession: { ...current.cookingSession, status: 'reviewing' } } : current),
     completeCooking: (recipe, servings, factors, eatNow) => setData((current) => {
       const ingredients = scaleIngredients(recipe, servings);
@@ -347,7 +366,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         activity: [...current.activity, { id: id('activity'), type: 'cooking_completed', at: new Date().toISOString(), metadata: { recipe: recipe.name, recipeId: recipe.id, servings, leftoverPortions } }],
         inventoryEvents: [...current.inventoryEvents, ...cookingEvents],
       };
-      updated = recordUsabilityEvent(updated, 'cooking_completed', { recipeId: recipe.id, servings });
+      updated = recordUsabilityEvent(updated, 'inventory_updated', { recipeId: recipe.id, consumedIngredientCount: cookingEvents.filter((event) => event.type === 'consumed').length });
+      updated = recordUsabilityEvent(updated, 'cooking_completed', { recipeId: recipe.id, servings, inventoryUpdated: true, leftoverChoiceRecorded: true, leftoverPortions });
       if (leftoverPortions) updated = recordUsabilityEvent(updated, 'leftover_saved', { recipeId: recipe.id, portions: leftoverPortions });
       return updated;
     }),
@@ -359,7 +379,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
     consumeLeftover: (foodId) => setData((current) => {
       const leftover = current.inventory.find((item) => item.id === foodId && item.kind === 'leftover');
       if (!leftover) return current;
-      if ((leftover.portions ?? 0) <= 1) return recordUsabilityEvent({ ...current, inventory: current.inventory.filter((item) => item.id !== foodId) }, 'leftover_selected', { foodId });
+      if ((leftover.portions ?? 0) <= 1) return recordUsabilityEvent({ ...current, inventory: current.inventory.filter((item) => item.id !== foodId) }, 'leftover_selected', { foodId, kind: 'leftover' });
       return recordUsabilityEvent({
         ...current,
         inventory: current.inventory.map((item) => item.id !== foodId ? item : {
@@ -367,12 +387,13 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           portions: Math.max(0, (item.portions ?? 0) - 1),
           batches: item.batches.map((batch, index) => index ? batch : { ...batch, physicalStock: Math.max(0, (batch.physicalStock ?? 0) - 1) }),
         }),
-      }, 'leftover_selected', { foodId });
+      }, 'leftover_selected', { foodId, kind: 'leftover' });
     }),
     handleFood: (foodId, outcome) => setData((current) => {
       const food = current.inventory.find((item) => item.id === foodId);
-      if (!food || outcome === 'still') return current;
+      if (!food) return current;
       const wasAttentionFood = food.kind !== 'leftover' && food.batches.some((batch) => batch.state === 'use_soon');
+      if (outcome === 'still') return wasAttentionFood ? recordUsabilityEvent(current, 'food_attention_action', { foodId, action: 'still_have_it' }) : current;
       const inventory = outcome === 'used' || outcome === 'remove'
         ? current.inventory.filter((item) => item.id !== foodId)
         : current.inventory.map((item) => item.id !== foodId ? item : outcome === 'frozen'
@@ -380,7 +401,8 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
           : item);
       const eventType = outcome === 'frozen' ? 'frozen' as const : outcome === 'used' ? 'finished' as const : 'discarded' as const;
       const updated = { ...current, inventory, inventoryEvents: [...current.inventoryEvents, { id: id('event'), foodId, type: eventType, at: new Date().toISOString() }] };
-      return wasAttentionFood ? recordUsabilityEvent(updated, 'food_attention_handled', { foodId, outcome }) : updated;
+      if (!wasAttentionFood) return updated;
+      return recordUsabilityEvent(recordUsabilityEvent(updated, 'food_attention_handled', { foodId, outcome }), 'food_attention_action', { foodId, action: outcome });
     }),
     useSomeFood: (foodId, amount) => setData((current) => {
       const factor = amount === 'little' ? .85 : amount === 'half' ? .5 : .2;
@@ -468,6 +490,28 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         usabilitySessions: [...current.usabilitySessions, session],
       };
     }),
+    startRound2Retest: (participantId, researcherNote) => setData((current) => {
+      const safeParticipantId = sanitiseParticipantId(participantId);
+      if (!safeParticipantId) return current;
+      const sessionId = id('round2-session');
+      const seed = createConsumerData();
+      seed.experienceMode = 'research';
+      seed.profile.onboardingComplete = true;
+      seed.usabilitySessions = current.usabilitySessions.filter((session) => session.studyVersion !== 'round-2' || Boolean(session.completedAt));
+      seed.usabilitySessions.push({
+        id: sessionId,
+        mode: 'participant',
+        studyVersion: 'round-2',
+        appVersion: '0.1.1-round2',
+        participantId: safeParticipantId,
+        researcherNote: researcherNote?.trim() || undefined,
+        startedAt: new Date().toISOString(),
+        taskRuns: [], events: [], responses: [], observations: [],
+      });
+      seed.currentUsabilitySessionId = sessionId;
+      seed.participantStudySessionId = sessionId;
+      return seed;
+    }),
     launchUsabilityTask: (taskId, askPostTaskQuestions) => setData((current) => {
       const at = new Date().toISOString();
       let sessionId = current.currentUsabilitySessionId;
@@ -511,7 +555,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         ...current,
         usabilitySessions: current.usabilitySessions.map((entry) => entry.id !== sessionId ? entry : {
           ...entry,
-          taskRuns: entry.taskRuns.map((taskRun) => taskRun === run ? { ...taskRun, status: 'completed' as const, completedAt: at, participantDeclaredAt: entry.mode === 'participant' ? at : taskRun.participantDeclaredAt } : taskRun),
+          taskRuns: entry.taskRuns.map((taskRun) => taskRun === run ? { ...taskRun, status: 'completed' as const, completedAt: at, participantDeclaredAt: entry.mode === 'participant' ? at : taskRun.participantDeclaredAt, finalRelevantState: researchStateSnapshot(current) } : taskRun),
           events: [...entry.events,
             ...(entry.mode === 'participant' ? [{ id: id('usability-event'), taskId, type: 'participant_declared_completion' as const, at }] : []),
             { id: id('usability-event'), taskId, type: 'task_completed' as const, at, metadata: { participantDeclared: entry.mode === 'participant', researcherMarked: entry.mode !== 'participant' } },
@@ -531,7 +575,7 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
         ...current,
         usabilitySessions: current.usabilitySessions.map((entry) => entry.id !== sessionId ? entry : {
           ...entry,
-          taskRuns: entry.taskRuns.map((taskRun) => taskRun === run ? { ...taskRun, status: 'abandoned' as const, abandonedAt: at } : taskRun),
+          taskRuns: entry.taskRuns.map((taskRun) => taskRun === run ? { ...taskRun, status: 'abandoned' as const, abandonedAt: at, failureReason: 'Participant abandoned the task', finalRelevantState: researchStateSnapshot(current) } : taskRun),
           events: [...entry.events, { id: id('usability-event'), taskId, type: 'task_abandoned' as const, at }],
         }),
       };
@@ -594,6 +638,30 @@ export function AppStateProvider({ children }: { children: ReactNode }) {
       seed.usabilitySessions = current.usabilitySessions.filter((session) => !participantSessionIds.has(session.id));
       seed.currentUsabilitySessionId = current.currentUsabilitySessionId && !participantSessionIds.has(current.currentUsabilitySessionId) ? current.currentUsabilitySessionId : undefined;
       seed.participantStudySessionId = undefined;
+      return seed;
+    }),
+    resetCurrentRetestTask: () => setData((current) => {
+      const session = current.usabilitySessions.find((entry) => entry.id === current.currentUsabilitySessionId && entry.studyVersion === 'round-2');
+      const taskId = session?.currentTaskId;
+      if (!session || !taskId) return current;
+      const at = new Date().toISOString();
+      const prepared = createUsabilityFixture(taskId, current);
+      prepared.usabilitySessions = prepared.usabilitySessions.map((entry) => entry.id !== session.id ? entry : {
+        ...entry,
+        taskRuns: [
+          ...entry.taskRuns.map((run) => run.status === 'running' ? { ...run, status: 'abandoned' as const, abandonedAt: at } : run),
+          { id: id('usability-run'), taskId, status: 'running' as const, startedAt: at, askPostTaskQuestions: true },
+        ],
+        events: [...entry.events, { id: id('usability-event'), taskId, type: 'task_started' as const, at, metadata: { reset: true } }],
+      });
+      return prepared;
+    }),
+    resetRound2Retest: () => setData((current) => {
+      const activeRound2 = current.usabilitySessions.find((entry) => entry.id === current.currentUsabilitySessionId && entry.studyVersion === 'round-2');
+      const seed = createConsumerData();
+      seed.experienceMode = 'research';
+      seed.profile.onboardingComplete = true;
+      seed.usabilitySessions = current.usabilitySessions.filter((entry) => entry.id !== activeRound2?.id);
       return seed;
     }),
     enterDemo: () => setData(() => {

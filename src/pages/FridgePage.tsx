@@ -30,7 +30,7 @@ export function FridgePage() {
     <div className="page-stack fridge-page">
       <section className="page-title-row"><div><span className="overline">What you need to know</span><h1>My Fridge</h1><p>{data.inventory.length} foods · {useSoonCount} need attention · {needsCheckCount} need checking</p></div><Link className="button primary add-food-button" to="/fridge/add"><Icon name="plus" size={19} /> <span>Add food</span></Link></section>
       {location.state?.cooked && <p className="inline-feedback" role="status">Nice work — your fridge is updated after cooking {location.state.cooked}.</p>}
-      {location.state?.addedCount && <p className="inline-feedback" role="status">{location.state.addedCount} {location.state.addedCount === 1 ? 'item' : 'items'} added to your fridge.</p>}
+      {location.state?.addedCount && <section className="inline-feedback saved-food-confirmation" role="status"><strong>{location.state.addedCount} {location.state.addedCount === 1 ? 'food' : 'foods'} added to your fridge</strong>{Array.isArray(location.state.addedNames) && <span>{location.state.addedNames.join(' · ')}</span>}</section>}
       <section className="inventory-tools" aria-label="Find and filter food">
         <label className="search-field"><span className="sr-only">Search your fridge</span><Icon name="search" size={19} /><input type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search your fridge" /></label>
         <div className="filter-chips" role="group" aria-label="Filter foods">

@@ -25,7 +25,7 @@ test('grocery photo uses editable batch review, removal and explicit duplicate h
   const spinach = page.locator('.import-candidate').filter({ hasText: /already have spinach/i });
   await spinach.getByLabel('Merge with existing stock').check();
   await page.getByRole('button', { name: 'Add 2 foods' }).click();
-  await expect(page.getByText('2 items added to your fridge.')).toBeVisible();
+  await expect(page.getByText('2 foods added to your fridge')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Spinach' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Chicken' })).toBeVisible();
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('fridgemind:v0.1:data')!));

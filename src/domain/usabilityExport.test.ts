@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSeedData } from '../data/seed';
-import { createUsabilityExportPayload, participantResultsFilename, sanitiseParticipantId } from './usabilityExport';
+import { createRound2CombinedSummary, createRound2ParticipantExport, createUsabilityExportPayload, participantResultsFilename, round2ResultsFilename, sanitiseParticipantId } from './usabilityExport';
 
 describe('participant usability export', () => {
   it('sanitises anonymous IDs and creates the requested filename', () => {
@@ -28,5 +28,20 @@ describe('participant usability export', () => {
     expect(payload.sessions[0].events[0].metadata).toEqual({ recipeId: 'recipe-1', availability: 'READY', usesAttentionFood: true });
     expect(payload.sessions[0].events[1].metadata).toEqual({ count: 4, source: 'quick' });
     expect(payload.sessions[0].events[2].metadata).toEqual({ recipeId: 'personal-1', source: 'ocr' });
+  });
+
+  it('exports a structured Round-2 participant file and combined summary', () => {
+    const data = createSeedData();
+    const session = {
+      id: 'round2-1', mode: 'participant' as const, studyVersion: 'round-2' as const, appVersion: '0.1.1-round2', participantId: 'R2-P01', startedAt: '2026-11-29T10:00:00Z', completedAt: '2026-11-29T10:02:00Z',
+      taskRuns: [{ id: 'run-1', taskId: 'task-2' as const, status: 'completed' as const, startedAt: '2026-11-29T10:00:10Z', completedAt: '2026-11-29T10:01:10Z', participantDeclaredAt: '2026-11-29T10:01:10Z', automaticSuccessAt: '2026-11-29T10:00:55Z', askPostTaskQuestions: true }],
+      events: [{ id: 'event-1', taskId: 'task-2' as const, type: 'food_batch_added' as const, at: '2026-11-29T10:00:55Z', metadata: { count: 4, source: 'quick', targetFoodsComplete: true } }],
+      responses: [{ runId: 'run-1', taskId: 'task-2' as const, ease: 5 as const, confidence: 4 as const, submittedAt: '2026-11-29T10:01:20Z' }], observations: [],
+    };
+    data.usabilitySessions = [session];
+    const participant = createRound2ParticipantExport(data, session);
+    expect(participant).toMatchObject({ study: 'FridgeMind Round 2 Retest', participantId: 'R2-P01', tasks: [{ scenarioId: 'task-2', automaticSuccess: true, participantDeclaredCompletion: true, elapsedTimeSuccess: 45, ratings: { ease: 5, confidence: 4 } }] });
+    expect(createRound2CombinedSummary(data).participants).toHaveLength(1);
+    expect(round2ResultsFilename('R2-P01')).toBe('FridgeMind_Round2_R2-P01.json');
   });
 });

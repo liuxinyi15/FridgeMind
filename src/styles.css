@@ -665,3 +665,23 @@ html[data-keyboard-open="true"] .page-content { padding-bottom: 1.25rem; scroll-
   .participant-rating .rating-anchors { gap: .75rem; }
   .participant-rating .rating-anchors span:last-child { text-align: right; }
 }
+
+/* Round 2 evidence-led iteration */
+.saved-food-confirmation { display: grid; gap: .2rem; }
+.saved-food-confirmation strong { color: var(--green-dark); }
+.saved-food-confirmation span { font-size: .75rem; }
+.recipe-section-subdued { padding: .85rem; border: 1px dashed var(--line); border-radius: var(--r-md); background: #f6f7f6; opacity: .82; }
+.recipe-section-subdued .recipe-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.cooking-edit-actions { margin-top: .85rem; }
+.research-setting-link { color: inherit; text-decoration: none; }
+.research-setting-link > span:nth-child(2) { display: grid; flex: 1; }
+.research-setting-link small { color: var(--muted); }
+.retest-page .scenario-label { margin: 1rem 0 .25rem; color: var(--muted); font-size: .72rem; font-weight: 850; text-transform: uppercase; letter-spacing: .08em; }
+.study-build-row { display: flex; justify-content: space-between; gap: .75rem; padding: .75rem 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); font-size: .78rem; }
+.study-inline-asset { width: 100%; max-height: 300px; margin-top: .8rem; border: 1px solid var(--line); border-radius: 14px; object-fit: contain; background: #fff; }
+.optional-label { color: var(--muted); font-size: .7rem; font-weight: 500; }
+
+@media (max-width: 430px) {
+  .recipe-section-subdued .recipe-grid { grid-template-columns: 1fr; }
+  .cooking-edit-actions { display: grid; }
+}

@@ -23,6 +23,11 @@ function UseSoonHarness() {
   return <UseSoonCard food={data.inventory[0]} intervention={data.interventions[0]} />;
 }
 
+function InventoryHarness() {
+  const { data } = useAppState();
+  return <div data-testid="saved-inventory">{data.inventory.map((food) => food.canonicalName).join('|')}</div>;
+}
+
 function HabitHarness() {
   const { data } = useAppState();
   return <HabitInsight habit={data.habits[0]} />;
@@ -87,6 +92,20 @@ describe('Add Food permission fallback', () => {
     expect(screen.getByLabelText('Food name')).toBeVisible();
     await userEvent.type(screen.getByLabelText('Food name'), 'Tomatoes');
     expect(screen.getByRole('button', { name: 'Save to My Fridge' })).toBeEnabled();
+  });
+
+  it('shows the detected count, keeps review separate from save, and persists four foods', async () => {
+    render(<MemoryRouter initialEntries={['/fridge/add']}><AppStateProvider><Routes><Route path="/fridge/add" element={<AddFoodPage />} /><Route path="/fridge" element={<InventoryHarness />} /></Routes></AppStateProvider></MemoryRouter>);
+    await userEvent.click(screen.getByRole('button', { name: /Quick add foods/ }));
+    await userEvent.type(screen.getByLabelText('Food names'), 'chicken 500g, pasta 1 pack, spinach 200g, mushrooms 250g');
+    await userEvent.click(screen.getByRole('button', { name: 'Review foods' }));
+    expect(screen.getByText('4 foods detected')).toBeVisible();
+    expect(screen.getByText(/nothing has been added yet/i)).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Add 4 foods' }));
+    expect(screen.getByTestId('saved-inventory')).toHaveTextContent(/chicken/);
+    expect(screen.getByTestId('saved-inventory')).toHaveTextContent(/pasta/);
+    expect(screen.getByTestId('saved-inventory')).toHaveTextContent(/spinach/);
+    expect(screen.getByTestId('saved-inventory')).toHaveTextContent(/mushroom/);
   });
 });
 

@@ -39,18 +39,19 @@ test('complete everyday product loop persists through leftovers', async ({ page 
   await page.goto('/recipes/recipe-mushroom-pasta');
   await expect(page.getByText('No shopping needed', { exact: true }).first()).toBeVisible();
   await page.getByRole('button', { name: 'Start cooking' }).click();
-  await page.getByRole('button', { name: 'Finish cooking' }).click();
+  await page.getByRole('button', { name: 'Review and finish cooking' }).click();
   await expect(page.getByRole('heading', { name: 'Dinner done?' })).toBeVisible();
-  await page.getByRole('button', { name: 'Yes, update my fridge' }).click();
+  await page.getByRole('button', { name: 'Continue to leftovers' }).click();
   await expect(page.getByRole('heading', { name: 'Save the rest?' })).toBeVisible();
-  await page.getByRole('button', { name: 'Save 1 for later' }).click();
+  await page.getByRole('button', { name: 'Finish cooking & update fridge' }).click();
+  await page.getByRole('button', { name: 'Return to Today' }).click();
 
-  await expect(page.getByRole('heading', { name: 'Tomorrow’s lunch is already ready' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Prepared food available' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Mushroom Pasta' })).toBeVisible();
-  await expect(page.getByText('1 portion left · Stored today')).toBeVisible();
+  await expect(page.getByText(/Leftover · 1 portion · Stored today/)).toBeVisible();
 
   await page.reload();
-  await expect(page.getByRole('heading', { name: 'Tomorrow’s lunch is already ready' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Prepared food available' })).toBeVisible();
   await page.getByRole('link', { name: 'Fridge' }).click();
   await expect(page.getByText('Mushroom Pasta')).toBeVisible();
   await expect(page.locator('body')).not.toContainText('-1');

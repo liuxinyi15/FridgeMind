@@ -187,14 +187,14 @@ export type UsabilityEventType =
   | 'participant_declared_completion'
   | 'page_visited' | 'primary_cta_clicked' | 'secondary_cta_clicked' | 'back_navigation'
   | 'more_opened' | 'recommendation_explanation_opened' | 'explanatory_disclosure_opened'
-  | 'recipe_opened' | 'meal_context_changed'
-  | 'uncertainty_prompt_shown' | 'uncertainty_resolved' | 'food_corrected' | 'food_attention_handled'
+  | 'recipe_opened' | 'ready_recipe_selected' | 'missing_items_recipe_selected' | 'missing_items_warning_shown' | 'missing_items_warning_overridden' | 'meal_context_changed'
+  | 'uncertainty_prompt_shown' | 'uncertainty_resolved' | 'food_corrected' | 'food_attention_handled' | 'food_attention_action'
   | 'shopping_item_added' | 'duplicate_shopping_attempt'
   | 'shopping_item_reconciled' | 'duplicate_fridge_attempt'
-  | 'cooking_started' | 'recipe_correction_opened' | 'cooking_completed'
+  | 'cooking_started' | 'serving_edited' | 'recipe_correction_opened' | 'cooking_completed' | 'inventory_updated'
   | 'leftover_saved' | 'leftover_selected' | 'dead_end_marked'
-  | 'ocr_started' | 'ocr_completed' | 'ocr_returned_empty' | 'ocr_text_corrected'
-  | 'ocr_parse_reviewed' | 'ocr_fallback_used'
+  | 'ocr_started' | 'ocr_completed' | 'ocr_failed' | 'ocr_retry' | 'ocr_returned_empty' | 'ocr_text_corrected'
+  | 'ocr_parse_reviewed' | 'ocr_fallback_used' | 'fallback_selected'
   | 'quick_add_opened' | 'quick_add_parsed' | 'quick_add_item_edited' | 'food_batch_added'
   | 'personal_recipe_saved'
   | 'receipt_ocr_used' | 'package_ocr_used';
@@ -217,6 +217,13 @@ export interface UsabilityTaskRun {
   abandonedAt?: string;
   automaticSuccessAt?: string;
   participantDeclaredAt?: string;
+  successReason?: string;
+  failureReason?: string;
+  finalRelevantState?: {
+    inventory: Array<{ canonicalName: string; kind?: 'ingredient' | 'leftover'; amount: number | null; unit: Unit; portions?: number }>;
+    cookingStatus?: CookingSession['status'];
+    personalRecipeIds: string[];
+  };
   askPostTaskQuestions: boolean;
 }
 
@@ -232,7 +239,10 @@ export interface PostTaskResponse {
 export interface UsabilitySession {
   id: string;
   mode?: 'researcher' | 'participant';
+  studyVersion?: 'round-1' | 'round-2';
+  appVersion?: string;
   participantId?: string;
+  researcherNote?: string;
   startedAt: string;
   completedAt?: string;
   resultsDownloadedAt?: string;
